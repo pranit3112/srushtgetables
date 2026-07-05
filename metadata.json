@@ -1,0 +1,6 @@
+{
+  "name": "Fresh Vegetable Store",
+  "description": "A premium, mobile-first e-commerce app for a local vegetable store featuring fast delivery, rich product catalogs, interactive cart, mock Google Maps checkout, customer and admin dashboards, order tracking, and multi-language support (English, Marathi, Hindi).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
