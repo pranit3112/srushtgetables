@@ -20,7 +20,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, title }) 
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
@@ -37,7 +37,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, title }) 
     }
 
     if (mode === 'login') {
-      const success = loginUser(emailInput.trim());
+      const success = await loginUser(emailInput.trim());
       if (success) {
         setSuccessMsg('Successfully logged in! Welcome back. 🎉');
         setTimeout(() => {
@@ -53,7 +53,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, title }) 
         setErrorMsg('Please enter your full name.');
         return;
       }
-      signupUser(nameInput.trim(), emailInput.trim(), phoneInput.trim());
+      await signupUser(nameInput.trim(), emailInput.trim(), phoneInput.trim());
       setSuccessMsg('Account created successfully! Welcome to the store. 🥬');
       setTimeout(() => {
         onClose();

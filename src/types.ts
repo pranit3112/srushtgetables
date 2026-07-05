@@ -52,7 +52,7 @@ export interface OrderItem {
   price: number;
 }
 
-export type OrderStatus = 'received' | 'packed' | 'out_for_delivery' | 'delivered';
+export type OrderStatus = 'pending' | 'accepted' | 'received' | 'packed' | 'out_for_delivery' | 'delivered' | 'cancelled';
 
 export interface Order {
   id: string;

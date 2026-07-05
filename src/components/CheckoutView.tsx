@@ -172,20 +172,24 @@ export const CheckoutView: React.FC = () => {
   };
 
   // --- Place Order ---
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     // Automatically keep verified status so no auth gates block the demo checkout
     setAuthStep('verified');
     
     const finalAddressText = addressText.trim() || 'Flat 402, Shivneri Arcade, Pune - 411001';
     const finalAddress = `[${selectedTag.toUpperCase()}] ${finalAddressText}`;
     
-    const order = checkoutOrder(
-      finalAddress,
-      activeSlotObj?.label || 'Express Delivery (Within 2 Hours)',
-      paymentMethod,
-      selectedCoordinates
-    );
-    setPlacedOrder(order);
+    try {
+      const order = await checkoutOrder(
+        finalAddress,
+        activeSlotObj?.label || 'Express Delivery (Within 2 Hours)',
+        paymentMethod,
+        selectedCoordinates
+      );
+      setPlacedOrder(order);
+    } catch (err: any) {
+      alert(err.message || "Failed to place order. Please try again.");
+    }
   };
 
   // --- Order Placed Success View ---

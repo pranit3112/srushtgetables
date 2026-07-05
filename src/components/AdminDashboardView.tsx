@@ -9,6 +9,7 @@ export const AdminDashboardView: React.FC = () => {
     orders,
     coupons,
     addOrUpdateProduct,
+    deleteProduct,
     addCoupon,
     updateOrderStatus,
     updateProductStock,
@@ -652,19 +653,32 @@ export const AdminDashboardView: React.FC = () => {
                           ₹{p.discountPrice || p.price} {p.discountPrice ? <span className="text-[9px] text-zinc-400 line-through">₹{p.price}</span> : ''}
                         </span>
                       </div>
-                      <button
-                        id={`edit-trigger-${p.id}`}
-                        onClick={() => {
-                          setEditingProduct(p);
-                          setNewStock(p.stock);
-                          setNewPrice(p.price);
-                          setNewDiscount(p.discountPrice || 0);
-                        }}
-                        className="w-full mt-2 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center justify-center space-x-1 cursor-pointer transition-all"
-                      >
-                        <Pencil size={10} />
-                        <span>Edit Price & Stock</span>
-                      </button>
+                      <div className="flex space-x-2 mt-2">
+                        <button
+                          id={`edit-trigger-${p.id}`}
+                          onClick={() => {
+                            setEditingProduct(p);
+                            setNewStock(p.stock);
+                            setNewPrice(p.price);
+                            setNewDiscount(p.discountPrice || 0);
+                          }}
+                          className="flex-1 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center justify-center space-x-1 cursor-pointer transition-all"
+                        >
+                          <Pencil size={10} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          id={`delete-btn-${p.id}`}
+                          onClick={() => {
+                            if (window.confirm(`Are you sure you want to delete ${p.name}?`)) {
+                              deleteProduct(p.id);
+                            }
+                          }}
+                          className="px-3 border border-red-200 hover:bg-red-50 dark:border-red-900/40 dark:hover:bg-red-950/20 py-1.5 rounded-xl text-[10px] font-bold text-red-600 flex items-center justify-center space-x-1 cursor-pointer transition-all"
+                        >
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -707,10 +721,13 @@ export const AdminDashboardView: React.FC = () => {
                         onChange={(e) => updateOrderStatus(ord.id, e.target.value as OrderStatus)}
                         className="bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 p-1.5 rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200 focus:outline-emerald-500 cursor-pointer"
                       >
+                        <option value="pending">Pending</option>
+                        <option value="accepted">Accepted</option>
                         <option value="received">Received</option>
                         <option value="packed">Packed</option>
                         <option value="out_for_delivery">Out for Delivery</option>
                         <option value="delivered">Delivered</option>
+                        <option value="cancelled">Cancelled</option>
                       </select>
                     </div>
                   </div>

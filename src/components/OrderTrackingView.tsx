@@ -69,18 +69,20 @@ export const OrderTrackingView: React.FC = () => {
   ];
 
   const getStageIndex = (status: OrderStatus) => {
-    if (status === 'received') return 0;
+    if (status === 'pending' || status === 'accepted' || status === 'received') return 0;
     if (status === 'packed') return 1;
     if (status === 'out_for_delivery') return 2;
-    return 3;
+    if (status === 'delivered') return 3;
+    return -1;
   };
 
   const activeIndex = getStageIndex(order.status);
 
   // Manual status simulation helper
   const handleSimulateNextStage = () => {
-    let next: OrderStatus = 'received';
-    if (order.status === 'received') next = 'packed';
+    let next: OrderStatus = 'pending';
+    if (order.status === 'pending') next = 'accepted';
+    else if (order.status === 'accepted' || order.status === 'received') next = 'packed';
     else if (order.status === 'packed') next = 'out_for_delivery';
     else if (order.status === 'out_for_delivery') next = 'delivered';
     else return;

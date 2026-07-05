@@ -42,7 +42,7 @@ export const DashboardView: React.FC = () => {
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
 
-  const handleInlineAuthSubmit = (e: React.FormEvent) => {
+  const handleInlineAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setAuthSuccess('');
@@ -59,7 +59,7 @@ export const DashboardView: React.FC = () => {
     }
 
     if (authMode === 'login') {
-      const success = loginUser(authEmail.trim());
+      const success = await loginUser(authEmail.trim());
       if (success) {
         setAuthSuccess('Successfully logged in! Welcome back. 🎉');
         setAuthEmail('');
@@ -71,7 +71,7 @@ export const DashboardView: React.FC = () => {
         setAuthError('Please enter your full name.');
         return;
       }
-      signupUser(authName.trim(), authEmail.trim(), authPhone.trim());
+      await signupUser(authName.trim(), authEmail.trim(), authPhone.trim());
       setAuthSuccess('Account created successfully! Welcome. 🥬');
       setAuthEmail('');
       setAuthName('');
@@ -364,6 +364,8 @@ export const DashboardView: React.FC = () => {
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase font-mono ${
                               ord.status === 'delivered'
                                 ? 'bg-green-100 text-green-800 dark:bg-emerald-950/50 dark:text-emerald-400'
+                                : ord.status === 'cancelled'
+                                ? 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-400'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-400 animate-pulse'
                             }`}
                           >
@@ -390,7 +392,7 @@ export const DashboardView: React.FC = () => {
                             <span className="font-mono font-bold text-zinc-900 dark:text-white">
                               Total: ₹{ord.total}
                             </span>
-                            {ord.status !== 'delivered' && (
+                            {ord.status !== 'delivered' && ord.status !== 'cancelled' && (
                               <button
                                 onClick={() => setScreen('tracking')}
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10px] uppercase font-mono px-3 py-1 rounded-lg transition-colors cursor-pointer"

@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Product, CartItem, Order, Coupon, UserProfile, OrderStatus, ProductReview } from '../types';
-import { SEED_PRODUCTS, SEED_COUPONS } from '../data/products';
 import { TRANSLATIONS, Language } from '../data/translations';
 
 interface StoreContextType {
@@ -24,8 +23,8 @@ interface StoreContextType {
   updateUserProfile: (profile: Partial<UserProfile>) => void;
   customerAccounts: UserProfile[];
   currentUserEmail: string | null;
-  loginUser: (email: string) => boolean;
-  signupUser: (name: string, email: string, phone: string) => void;
+  loginUser: (email: string) => Promise<boolean>;
+  signupUser: (name: string, email: string, phone: string) => Promise<void>;
   logoutUser: () => void;
   currentCoupon: Coupon | null;
   applyCouponCode: (code: string) => string | null; // returns error message if invalid, null if success
@@ -43,15 +42,16 @@ interface StoreContextType {
     deliverySlot: string,
     paymentMethod: 'upi' | 'card' | 'netbanking' | 'cod',
     locationCoords: { lat: number; lng: number }
-  ) => Order;
+  ) => Promise<Order>;
   addReview: (productId: string, review: Omit<ProductReview, 'id' | 'date'>) => void;
   
   // Admin Methods
-  updateProductStock: (productId: string, newStock: number) => void;
-  updateProductPrice: (productId: string, price: number, discountPrice?: number) => void;
-  addOrUpdateProduct: (product: Product) => void;
-  addCoupon: (coupon: Coupon) => void;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateProductStock: (productId: string, newStock: number) => Promise<void>;
+  updateProductPrice: (productId: string, price: number, discountPrice?: number) => Promise<void>;
+  addOrUpdateProduct: (product: Product) => Promise<void>;
+  deleteProduct: (productId: string) => Promise<void>;
+  addCoupon: (coupon: Coupon) => Promise<void>;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   
   // Translation Helper
   t: (key: string) => string;
@@ -68,15 +68,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return (localStorage.getItem('fvs_theme') as 'light' | 'dark') || 'light';
   });
 
-  const [products, setProducts] = useState<Product[]>(() => {
-    const saved = localStorage.getItem('fvs_products');
-    return saved ? JSON.parse(saved) : SEED_PRODUCTS;
-  });
-
-  const [coupons, setCoupons] = useState<Coupon[]>(() => {
-    const saved = localStorage.getItem('fvs_coupons');
-    return saved ? JSON.parse(saved) : SEED_COUPONS;
-  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [customerAccounts, setCustomerAccounts] = useState<UserProfile[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     const saved = localStorage.getItem('fvs_cart');
@@ -93,24 +88,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [activeScreen, setScreen] = useState<'home' | 'checkout' | 'dashboard' | 'admin' | 'tracking'>('home');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
-  const [customerAccounts, setCustomerAccounts] = useState<UserProfile[]>(() => {
-    const saved = localStorage.getItem('fvs_accounts');
-    if (saved) return JSON.parse(saved);
-    const defaultUser: UserProfile = {
-      name: 'Pranit Shirole',
-      phone: '+91 98765 43210',
-      email: 'shirolepranit3112@gmail.com',
-      savedAddresses: ['Flat 402, Shivneri Arcade, Pune - 411001'],
-      loyaltyPoints: 120,
-      referralCode: 'VEG50P',
-      referredCount: 3,
-    };
-    return [defaultUser];
-  });
-
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(() => {
     return localStorage.getItem('fvs_current_email') || 'shirolepranit3112@gmail.com';
   });
+
+  // Fetch initial database data from full-stack backend
+  useEffect(() => {
+    const fetchAllData = async () => {
+      try {
+        const prodRes = await fetch('/api/products');
+        if (prodRes.ok) setProducts(await prodRes.json());
+
+        const couponRes = await fetch('/api/coupons');
+        if (couponRes.ok) setCoupons(await couponRes.json());
+
+        const orderRes = await fetch('/api/orders');
+        if (orderRes.ok) setOrders(await orderRes.json());
+
+        const customerRes = await fetch('/api/customers');
+        if (customerRes.ok) setCustomerAccounts(await customerRes.json());
+      } catch (error) {
+        console.error('Failed to fetch data from database:', error);
+      }
+    };
+    fetchAllData();
+  }, []);
 
   const userProfile = customerAccounts.find(
     (acc) => acc.email.toLowerCase() === currentUserEmail?.toLowerCase()
@@ -126,52 +128,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [currentCoupon, setCurrentCoupon] = useState<Coupon | null>(null);
 
-  const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('fvs_orders');
-    return saved
-      ? JSON.parse(saved)
-      : [
-          {
-            id: 'ORD-88219',
-            userEmail: 'shirolepranit3112@gmail.com',
-            items: [
-              { productId: 'p1', name: 'Fresh Spinach (Palak)', quantity: 2, unit: '250g', price: 24 },
-              { productId: 'p3', name: 'Organic Carrots (Gajar)', quantity: 1, unit: '1kg', price: 64 },
-              { productId: 'p5', name: 'Red Onions (Kanda)', quantity: 1, unit: '1kg', price: 29 },
-            ],
-            subtotal: 141,
-            deliveryCharge: 20,
-            discount: 20,
-            total: 141,
-            status: 'delivered' as OrderStatus,
-            timestamp: '2026-07-02T14:30:00-07:00',
-            deliverySlot: '04:00 PM - 06:00 PM',
-            address: { lat: 18.5204, lng: 73.8567, text: 'Flat 402, Shivneri Arcade, Pune - 411001' },
-            paymentMethod: 'upi' as const,
-            estimatedDeliveryTime: '30 mins',
-            deliveryPartner: {
-              name: 'Sanjay Patil',
-              phone: '+91 99887 76655',
-              avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-            },
-          },
-        ];
-  });
-
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(() => {
     const saved = localStorage.getItem('fvs_active_tracking');
     return saved ? JSON.parse(saved) : null;
   });
 
-  // Save states to local storage
-  useEffect(() => {
-    localStorage.setItem('fvs_products', JSON.stringify(products));
-  }, [products]);
-
-  useEffect(() => {
-    localStorage.setItem('fvs_coupons', JSON.stringify(coupons));
-  }, [coupons]);
-
+  // Save transient client-only states to local storage
   useEffect(() => {
     localStorage.setItem('fvs_cart', JSON.stringify(cart));
   }, [cart]);
@@ -181,20 +143,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [wishlist]);
 
   useEffect(() => {
-    localStorage.setItem('fvs_accounts', JSON.stringify(customerAccounts));
-  }, [customerAccounts]);
-
-  useEffect(() => {
     if (currentUserEmail) {
       localStorage.setItem('fvs_current_email', currentUserEmail);
     } else {
       localStorage.removeItem('fvs_current_email');
     }
   }, [currentUserEmail]);
-
-  useEffect(() => {
-    localStorage.setItem('fvs_orders', JSON.stringify(orders));
-  }, [orders]);
 
   useEffect(() => {
     localStorage.setItem('fvs_active_tracking', JSON.stringify(activeTrackingOrder));
@@ -230,7 +184,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Cart operations
   const addToCart = (product: Product, unit: string, quantity: number) => {
     setCart((prev) => {
-      // Find item with same product ID and unit selection
       const existingIdx = prev.findIndex((item) => item.product.id === product.id && item.selectedUnit === unit);
       if (existingIdx > -1) {
         const updated = [...prev];
@@ -273,9 +226,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     const subtotal = cart.reduce((acc, item) => {
       const price = item.product.discountPrice || item.product.price;
-      // Adjust price based on unit. Base price is for product.unit.
-      // If product.unit is "500g" and selected is "1kg", double it. If selected is "250g", halve it.
-      // Let's do a simple ratio multiplier
       const ratio = parseUnitRatio(item.selectedUnit, item.product.unit);
       return acc + price * ratio * item.quantity;
     }, 0);
@@ -313,12 +263,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // Checkout order
-  const checkoutOrder = (
+  const checkoutOrder = async (
     addressText: string,
     deliverySlot: string,
     paymentMethod: 'upi' | 'card' | 'netbanking' | 'cod',
     locationCoords: { lat: number; lng: number }
-  ): Order => {
+  ): Promise<Order> => {
     const subtotal = cart.reduce((acc, item) => {
       const price = item.product.discountPrice || item.product.price;
       const ratio = parseUnitRatio(item.selectedUnit, item.product.unit);
@@ -337,95 +287,80 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const total = subtotal + deliveryCharge - discount;
 
-    const newOrder: Order = {
-      id: `ORD-${Math.floor(10000 + Math.random() * 90000)}`,
-      userEmail: currentUserEmail || '',
-      items: cart.map((item) => {
-        const basePrice = item.product.discountPrice || item.product.price;
-        const ratio = parseUnitRatio(item.selectedUnit, item.product.unit);
-        return {
-          productId: item.product.id,
-          name: item.product.name,
-          quantity: item.quantity,
-          unit: item.selectedUnit,
-          price: Math.round(basePrice * ratio),
-        };
-      }),
-      subtotal,
-      deliveryCharge,
-      discount,
-      total,
-      status: 'received' as OrderStatus,
-      timestamp: new Date().toISOString(),
-      deliverySlot,
-      address: {
-        lat: locationCoords.lat,
-        lng: locationCoords.lng,
-        text: addressText,
-      },
-      paymentMethod,
-      estimatedDeliveryTime: '35 mins',
-      deliveryPartner: {
-        name: 'Ramesh Sawant',
-        phone: '+91 98334 12345',
-        avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-      },
-    };
+    const orderItems = cart.map((item) => {
+      const basePrice = item.product.discountPrice || item.product.price;
+      const ratio = parseUnitRatio(item.selectedUnit, item.product.unit);
+      return {
+        productId: item.product.id,
+        name: item.product.name,
+        quantity: item.quantity,
+        unit: item.selectedUnit,
+        price: Math.round(basePrice * ratio),
+      };
+    });
 
-    // Deduct stock
-    setProducts((prevProducts) =>
-      prevProducts.map((p) => {
-        const cartItem = cart.find((c) => c.product.id === p.id);
-        if (cartItem) {
-          const ratio = parseUnitRatio(cartItem.selectedUnit, p.unit);
-          const rawQuantityDeducted = cartItem.quantity * ratio;
-          // Approximate integer deduction
-          const newStock = Math.max(0, p.stock - Math.ceil(rawQuantityDeducted));
-          return { ...p, stock: newStock };
-        }
-        return p;
-      })
-    );
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userEmail: currentUserEmail || '',
+          items: orderItems,
+          subtotal,
+          deliveryCharge,
+          discount,
+          total,
+          deliverySlot,
+          address: {
+            lat: locationCoords.lat,
+            lng: locationCoords.lng,
+            text: addressText,
+          },
+          paymentMethod,
+        }),
+      });
 
-    // Save order
-    setOrders((prev) => [newOrder, ...prev]);
-    setActiveTrackingOrder(newOrder);
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to place order');
+      }
 
-    // Update user profiles loyalty points (e.g., 10% of total as points)
-    const pointsEarned = Math.round(total / 10);
-    if (currentUserEmail) {
-      setCustomerAccounts((prevAccounts) =>
-        prevAccounts.map((acc) => {
-          if (acc.email.toLowerCase() === currentUserEmail.toLowerCase()) {
-            const addresses = [...acc.savedAddresses];
-            if (!addresses.includes(addressText)) {
-              addresses.push(addressText);
-            }
-            return {
-              ...acc,
-              savedAddresses: addresses,
-              loyaltyPoints: acc.loyaltyPoints + pointsEarned,
-            };
-          }
-          return acc;
-        })
-      );
+      const newOrder = await res.json();
+
+      // Update local orders list & tracking
+      setOrders((prev) => [newOrder, ...prev]);
+      setActiveTrackingOrder(newOrder);
+
+      // Refetch products to get updated stock levels and refetch customers to get updated addresses/points
+      const resProds = await fetch('/api/products');
+      if (resProds.ok) {
+        setProducts(await resProds.json());
+      }
+      const resCusts = await fetch('/api/customers');
+      if (resCusts.ok) {
+        setCustomerAccounts(await resCusts.json());
+      }
+
+      // Clear cart
+      clearCart();
+
+      return newOrder;
+    } catch (error) {
+      console.error('Failed to checkout:', error);
+      throw error;
     }
-
-    // Clear cart
-    clearCart();
-
-    return newOrder;
   };
 
-  // Simulated live tracking automatic update
+  // Simulated live tracking automatic status sync
   useEffect(() => {
     if (!activeTrackingOrder) return;
-    if (activeTrackingOrder.status === 'delivered') return;
+    if (activeTrackingOrder.status === 'delivered' || activeTrackingOrder.status === 'cancelled') return;
 
-    const timer = setTimeout(() => {
-      let nextStatus: OrderStatus = 'received';
-      if (activeTrackingOrder.status === 'received') {
+    const timer = setTimeout(async () => {
+      let nextStatus: OrderStatus = 'pending';
+      if (activeTrackingOrder.status === 'pending') {
+        nextStatus = 'accepted';
+      } else if (activeTrackingOrder.status === 'accepted') {
         nextStatus = 'packed';
       } else if (activeTrackingOrder.status === 'packed') {
         nextStatus = 'out_for_delivery';
@@ -433,11 +368,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         nextStatus = 'delivered';
       }
 
-      const updated = { ...activeTrackingOrder, status: nextStatus };
-      setActiveTrackingOrder(updated);
+      try {
+        const res = await fetch(`/api/orders/${activeTrackingOrder.id}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextStatus }),
+        });
 
-      // Also update in main orders list
-      setOrders((prev) => prev.map((o) => (o.id === activeTrackingOrder.id ? updated : o)));
+        if (res.ok) {
+          const updated = await res.json();
+          setActiveTrackingOrder(updated);
+          setOrders((prev) => prev.map((o) => (o.id === activeTrackingOrder.id ? updated : o)));
+        }
+      } catch (error) {
+        console.error('Failed to update live tracking status:', error);
+      }
     }, 45000); // 45 seconds per stage for faster demo simulation
 
     return () => clearTimeout(timer);
@@ -470,86 +415,195 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // Admin Methods
-  const updateProductStock = (productId: string, newStock: number) => {
-    setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, stock: newStock } : p)));
-  };
-
-  const updateProductPrice = (productId: string, price: number, discountPrice?: number) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, price, discountPrice: discountPrice || undefined } : p))
-    );
-  };
-
-  const addOrUpdateProduct = (product: Product) => {
-    setProducts((prev) => {
-      const idx = prev.findIndex((p) => p.id === product.id);
-      if (idx > -1) {
-        const updated = [...prev];
-        updated[idx] = product;
-        return updated;
+  const updateProductStock = async (productId: string, newStock: number) => {
+    try {
+      const res = await fetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stock: newStock }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
       }
-      return [product, ...prev];
-    });
-  };
-
-  const addCoupon = (coupon: Coupon) => {
-    setCoupons((prev) => [coupon, ...prev]);
-  };
-
-  const updateOrderStatus = (orderId: string, status: OrderStatus) => {
-    const updateOrder = (o: Order) => ({ ...o, status });
-    
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? updateOrder(o) : o)));
-    
-    if (activeTrackingOrder && activeTrackingOrder.id === orderId) {
-      setActiveTrackingOrder((prev) => (prev ? updateOrder(prev) : null));
+    } catch (error) {
+      console.error('Failed to update product stock:', error);
     }
   };
 
-  const updateUserProfile = (profile: Partial<UserProfile>) => {
-    if (!currentUserEmail) return;
-    setCustomerAccounts((prevAccounts) =>
-      prevAccounts.map((acc) =>
-        acc.email.toLowerCase() === currentUserEmail.toLowerCase() ? { ...acc, ...profile } : acc
-      )
-    );
+  const updateProductPrice = async (productId: string, price: number, discountPrice?: number) => {
+    try {
+      const res = await fetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ price, discountPrice }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
+      }
+    } catch (error) {
+      console.error('Failed to update product price:', error);
+    }
   };
 
-  const loginUser = (email: string): boolean => {
-    const existing = customerAccounts.find((acc) => acc.email.toLowerCase() === email.trim().toLowerCase());
-    if (existing) {
-      setCurrentUserEmail(existing.email);
-      localStorage.setItem('fvs_current_email', existing.email);
-      setActiveTrackingOrder(null);
-      return true;
+  const addOrUpdateProduct = async (product: Product) => {
+    try {
+      const isNew = !products.some((p) => p.id === product.id);
+      let res;
+      if (isNew) {
+        res = await fetch('/api/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(product),
+        });
+      } else {
+        res = await fetch(`/api/products/${product.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(product),
+        });
+      }
+      if (res.ok) {
+        const saved = await res.json();
+        setProducts((prev) => {
+          const idx = prev.findIndex((p) => p.id === saved.id);
+          if (idx > -1) {
+            const updated = [...prev];
+            updated[idx] = saved;
+            return updated;
+          }
+          return [saved, ...prev];
+        });
+      }
+    } catch (error) {
+      console.error('Failed to save product:', error);
+    }
+  };
+
+  const deleteProduct = async (productId: string) => {
+    try {
+      const res = await fetch(`/api/products/${productId}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setProducts((prev) => prev.filter((p) => p.id !== productId));
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to delete product');
+      }
+    } catch (error) {
+      console.error('Failed to delete product:', error);
+      throw error;
+    }
+  };
+
+  const addCoupon = async (coupon: Coupon) => {
+    try {
+      const res = await fetch('/api/coupons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(coupon),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setCoupons((prev) => [saved, ...prev]);
+      }
+    } catch (error) {
+      console.error('Failed to add coupon:', error);
+    }
+  };
+
+  const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
+    try {
+      const res = await fetch(`/api/orders/${orderId}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+        if (activeTrackingOrder && activeTrackingOrder.id === orderId) {
+          setActiveTrackingOrder(updated);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to update order status:', error);
+    }
+  };
+
+  const loginUser = async (email: string): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/customers/login-or-signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+
+      if (res.ok) {
+        const customer = await res.json();
+        setCustomerAccounts((prev) => {
+          const exists = prev.some((c) => c.email.toLowerCase() === customer.email.toLowerCase());
+          if (exists) {
+            return prev.map((c) => (c.email.toLowerCase() === customer.email.toLowerCase() ? customer : c));
+          }
+          return [...prev, customer];
+        });
+        setCurrentUserEmail(customer.email);
+        localStorage.setItem('fvs_current_email', customer.email);
+        setActiveTrackingOrder(null);
+        return true;
+      }
+    } catch (error) {
+      console.error('Failed to login:', error);
     }
     return false;
   };
 
-  const signupUser = (name: string, email: string, phone: string) => {
-    const formattedEmail = email.trim();
-    const existing = customerAccounts.find((acc) => acc.email.toLowerCase() === formattedEmail.toLowerCase());
-    if (existing) {
-      setCurrentUserEmail(existing.email);
-      localStorage.setItem('fvs_current_email', existing.email);
-      setActiveTrackingOrder(null);
-      return;
+  const signupUser = async (name: string, email: string, phone: string) => {
+    try {
+      const res = await fetch('/api/customers/login-or-signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, phone }),
+      });
+
+      if (res.ok) {
+        const customer = await res.json();
+        setCustomerAccounts((prev) => {
+          const exists = prev.some((c) => c.email.toLowerCase() === customer.email.toLowerCase());
+          if (exists) {
+            return prev.map((c) => (c.email.toLowerCase() === customer.email.toLowerCase() ? customer : c));
+          }
+          return [...prev, customer];
+        });
+        setCurrentUserEmail(customer.email);
+        localStorage.setItem('fvs_current_email', customer.email);
+        setActiveTrackingOrder(null);
+      }
+    } catch (error) {
+      console.error('Failed to signup:', error);
     }
+  };
 
-    const newAccount: UserProfile = {
-      name: name.trim(),
-      email: formattedEmail,
-      phone: phone.trim() || '+91 98765 43210',
-      savedAddresses: [],
-      loyaltyPoints: 50, // 50 sign-up bonus loyalty points!
-      referralCode: `VEG${Math.floor(100 + Math.random() * 900)}${name.substring(0, 2).replace(/[^a-zA-Z]/g, 'X').toUpperCase()}`,
-      referredCount: 0,
-    };
-
-    setCustomerAccounts((prev) => [...prev, newAccount]);
-    setCurrentUserEmail(newAccount.email);
-    localStorage.setItem('fvs_current_email', newAccount.email);
-    setActiveTrackingOrder(null);
+  const updateUserProfile = async (profile: Partial<UserProfile>) => {
+    if (!currentUserEmail) return;
+    try {
+      const res = await fetch(`/api/customers/${currentUserEmail}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setCustomerAccounts((prev) =>
+          prev.map((c) => (c.email.toLowerCase() === currentUserEmail.toLowerCase() ? updated : c))
+        );
+      }
+    } catch (error) {
+      console.error('Failed to update user profile:', error);
+    }
   };
 
   const logoutUser = () => {
@@ -601,6 +655,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateProductStock,
         updateProductPrice,
         addOrUpdateProduct,
+        deleteProduct,
         addCoupon,
         updateOrderStatus,
         t,
